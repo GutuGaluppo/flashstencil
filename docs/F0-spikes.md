@@ -44,6 +44,51 @@ de 1 bit como reserva.
 para o M08F. Os campos de bytes antes e depois do raster existem para você testar comandos de
 início e avanço de papel. O relatório copiável registra o que funcionou.
 
+## Descobertas (nRF Connect, 16 nov 2026, firmware 1.2.1)
+
+O M08F anuncia o nome `M08F` e o serviço `FEE7`, e expõe GATT. Isso confirma que ele fala BLE e que
+Web Bluetooth é viável. Passam os dois primeiros itens do gate.
+
+| Serviço                                | Característica                         | Propriedades                          |
+| -------------------------------------- | -------------------------------------- | ------------------------------------- |
+| `FF00`                                 | `FF02`                                 | Write, Write Without Response         |
+| `FF00`                                 | `FF01`                                 | Notify                                |
+| `FF00`                                 | `FF03`                                 | Notify                                |
+| `FF10`                                 | `FF11`, `FF12`                         | Write Without Response, Notify        |
+| `FF80`                                 | `FF82`                                 | Write, Write Without Response         |
+| `FF80`                                 | `FF81`                                 | Notify                                |
+| `18F0`                                 | `2AF1`                                 | Write, Write Without Response         |
+| `18F0`                                 | `2AF0`                                 | Notify                                |
+| `49535343-FE7D-4AE5-8FA9-9FAFD205E455` | `…-6DAA-…`                             | Write                                 |
+| `49535343-FE7D-4AE5-8FA9-9FAFD205E455` | `…-8841-…`                             | Write, Write Without Response         |
+| `49535343-FE7D-4AE5-8FA9-9FAFD205E455` | `…-1E4D-…`                             | Notify                                |
+| `E7810A71-73AE-499D-8C15-FAA9AEF0C3F2` | `BEF8D6C9-9C21-4C9E-B632-BD58C1009F9F` | Write, Write Without Response, Notify |
+| `FEE7`                                 | `FEC7`                                 | Write                                 |
+| `FEE7`                                 | `FEC8`                                 | Indicate                              |
+| `FEE7`                                 | `FEC9`                                 | Read                                  |
+
+Os nomes "Electric Current Statistics" do nRF Connect para `2AF1` e `2AF0` são só rótulos de UUIDs
+padrão reaproveitados. Não significam nada aqui.
+
+**Hipótese principal:** os dados vão em `FF02` e as respostas chegam em `FF01` e `FF03`. É o mesmo
+desenho do [pyphomemo](https://github.com/mkuhlmann/pyphomemo) para o M110, que escreve em blocos
+de 128 bytes. A página já escolhe `FF02` sozinha e assina `FF01` e `FF03` ao conectar.
+
+**Pista de protocolo:** o último valor lido em `FF01` é uma sequência de mensagens que começam com
+`1a`, e uma delas carrega o número de série em ASCII. O
+[phomemo-tools](https://github.com/vivier/phomemo-tools) lista mensagens `1a 04`, `1a 07`, `1a 08`
+e `1a 09` como respostas do M02. Então o M08F parece falar o mesmo dialeto Phomemo, com comandos
+`1b 4e`, `1f 11` e `1f f0`. O M08F não aparece nesse projeto, então a sequência certa de início,
+raster e fim ainda precisa ser descoberta.
+
+**O que falta:** achar o conjunto de comandos que faz uma folha A4 sair. Caminhos, do mais barato
+ao mais caro:
+
+1. Testar os presets "Estilo M110" e "Estilo M02" da página com a folha de teste.
+2. Registrar o que o app oficial envia durante uma impressão (log HCI do Android com Wireshark, ou
+   PacketLogger no iOS) e copiar a sequência.
+3. Se nada imprimir, cair para PDF e driver do macOS, como no plano.
+
 ## Registrar resultados
 
 Cole o relatório do spike Bluetooth e a contagem de aprovadas do spike de estilos em

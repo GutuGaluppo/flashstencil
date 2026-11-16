@@ -6,7 +6,9 @@
 /** Serviços comuns em impressoras BLE. O Chrome só deixa ler os serviços declarados aqui. */
 export const KNOWN_SERVICES: BluetoothServiceUUID[] = [
   0xff00,
+  0xff10,
   0xff12,
+  0xff80,
   0xffe0,
   0xffe5,
   0xfff0,
@@ -24,6 +26,24 @@ export interface CharInfo {
   uuid: string;
   properties: string[];
   characteristic: BluetoothRemoteGATTCharacteristic;
+}
+
+/**
+ * Característica de escrita preferida: FF02, onde a linha Phomemo recebe os dados.
+ * Se não existir, a primeira sem resposta, depois qualquer com escrita. Devolve -1 sem opção.
+ */
+export function pickDefaultWritable(chars: { uuid: string; properties: string[] }[]): number {
+  const writes = (c: { properties: string[] }) => c.properties.some((p) => p.startsWith("write"));
+  const ff02 = chars.findIndex((c) => /^0000ff02-/i.test(c.uuid) && writes(c));
+  if (ff02 >= 0) return ff02;
+  const noResp = chars.findIndex((c) => c.properties.includes("writeWithoutResponse"));
+  if (noResp >= 0) return noResp;
+  return chars.findIndex(writes);
+}
+
+/** Bytes de um DataView respeitando deslocamento e tamanho. */
+export function dataViewBytes(view: DataView): Uint8Array {
+  return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
 }
 
 export function isBluetoothAvailable(): boolean {

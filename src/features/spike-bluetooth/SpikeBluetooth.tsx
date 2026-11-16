@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type CharInfo,
+  dataViewBytes,
   discover,
   isBluetoothAvailable,
+  pickDefaultWritable,
   requestPrinter,
   writeChunks,
 } from "../../core/printing/bluetooth";
@@ -30,6 +32,24 @@ const CHECKLIST = [
   "Os bytes enviados chegaram à impressora (algo saiu ou ela reagiu)",
   "A folha de teste saiu inteira, sem cortes nem lixo",
   "O quadrado de 100 mm mede 100 mm na régua",
+] as const;
+
+/** Sequências documentadas no phomemo-tools para outros modelos. Nada disso está confirmado no M08F. */
+const PRESETS = [
+  {
+    id: "m110",
+    label: "Estilo M110",
+    prefix: "1b 4e 0d 05 1b 4e 04 0f",
+    suffix: "1f f0 05 00 1f f0 03 00",
+    note: "Velocidade 5, densidade 15 no início. Rodapé 1f f0 05 00 1f f0 03 00.",
+  },
+  {
+    id: "m02",
+    label: "Estilo M02",
+    prefix: "1b 40 1b 61 01 1f 11 02 04",
+    suffix: "1b 64 02 1b 64 02 1f 11 08 1f 11 0e 1f 11 07 1f 11 09",
+    note: "Reset, centralizar e 1f 11 02 04 no início. Avanço de papel e 1f 11 xx no fim.",
+  },
 ] as const;
 
 function errorText(e: unknown): string {
@@ -86,10 +106,11 @@ export function SpikeBluetooth() {
       const found = await discover(dev);
       setChars(found.characteristics);
       log("ok", `Conectado. ${found.characteristics.length} característica(s) encontrada(s).`);
-      const firstWritable = found.characteristics.findIndex((c) =>
-        c.properties.some((p) => p.startsWith("write")),
-      );
-      setSelected(firstWritable);
+      setSelected(pickDefaultWritable(found.characteristics));
+      // As notificações do serviço FF00 trazem as respostas da impressora ao que enviarmos.
+      for (const c of found.characteristics) {
+        if (c.properties.includes("notify") && /^0000ff0[13]-/i.test(c.uuid)) await subscribe(c);
+      }
       if (found.characteristics.length === 0) {
         log(
           "err",
@@ -114,7 +135,7 @@ export function SpikeBluetooth() {
   const readChar = async (c: CharInfo) => {
     try {
       const v = await c.characteristic.readValue();
-      log("ok", `Leitura de ${c.uuid}: ${bytesToHex(new Uint8Array(v.buffer))}`);
+      log("ok", `Leitura de ${c.uuid}: ${bytesToHex(dataViewBytes(v))}`);
     } catch (e) {
       log("err", errorText(e));
     }
@@ -126,7 +147,7 @@ export function SpikeBluetooth() {
       c.characteristic.addEventListener("characteristicvaluechanged", (ev) => {
         const target = ev.target as BluetoothRemoteGATTCharacteristic;
         const v = target.value;
-        if (v) log("ok", `Notificação ${c.uuid}: ${bytesToHex(new Uint8Array(v.buffer))}`);
+        if (v) log("ok", `Notificação ${c.uuid}: ${bytesToHex(dataViewBytes(v))}`);
       });
       log("ok", `Ouvindo notificações de ${c.uuid}.`);
     } catch (e) {
@@ -334,6 +355,37 @@ export function SpikeBluetooth() {
           confirmado, então pode não imprimir. Use os campos de bytes antes e depois para testar
           comandos de início e avanço.
         </p>
+        <div className="field">
+          <span className="label">Sequências de outros modelos Phomemo</span>
+          <div className="row">
+            {PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                title={p.note}
+                onClick={() => {
+                  setPrefix(p.prefix);
+                  setSuffix(p.suffix);
+                  log("info", `Preset ${p.label} aplicado. ${p.note}`);
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setPrefix("");
+                setSuffix("");
+              }}
+            >
+              Limpar
+            </button>
+          </div>
+          <span className="muted">
+            Vêm do phomemo-tools para M02 e M110. Para o M08F são só hipóteses a testar.
+          </span>
+        </div>
         <div className="field">
           <label htmlFor="prefix">Bytes antes do raster (hex)</label>
           <input
