@@ -1,0 +1,66 @@
+/* Tokens da identidade FlashStencil. Escuro por padrão, claro completo. */
+:root {
+  color-scheme: dark;
+  --bg: #0e0d12;
+  --surface: #16151c;
+  --surface-2: #1e1d26;
+  --line: #2b2934;
+  --fg: #eceaf2;
+  --muted: #a19eb0;
+  --accent: #9b84ff;
+  --accent-ink: #0e0d12;
+  --accent-soft: #251f42;
+  --signal: #ff7b7b;
+  --ok: #4ade9a;
+  --warn: #f5b84b;
+  --paper: #fbfaf8;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-body: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #f5f4f9;
+    --surface: #ffffff;
+    --surface-2: #ecebf3;
+    --line: #d9d7e5;
+    --fg: #17151f;
+    --muted: #5f5b70;
+    --accent: #5b3fe0;
+    --accent-ink: #ffffff;
+    --accent-soft: #e8e3ff;
+    --signal: #c42b2b;
+    --ok: #0f7a55;
+    --warn: #80540a;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f4f9;
+  --surface: #ffffff;
+  --surface-2: #ecebf3;
+  --line: #d9d7e5;
+  --fg: #17151f;
+  --muted: #5f5b70;
+  --accent: #5b3fe0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e8e3ff;
+  --signal: #c42b2b;
+  --ok: #0f7a55;
+  --warn: #80540a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    /* biome-ignore lint/complexity/noImportantStyles: preferência do usuário vence qualquer regra de componente */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: preferência do usuário vence qualquer regra de componente */
+    transition-duration: 0.01ms !important;
+  }
+}
