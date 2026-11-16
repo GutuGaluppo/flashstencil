@@ -89,6 +89,42 @@ ao mais caro:
    PacketLogger no iOS) e copiar a sequência.
 3. Se nada imprimir, cair para PDF e driver do macOS, como no plano.
 
+## Resultado do spike Bluetooth (16 nov 2026)
+
+**Gate aprovado, 6 de 6.** A folha de teste saiu inteira pelo Chrome, sem driver, e o quadrado de
+100 mm mediu 100 mm na régua. O fator de calibração inicial do perfil da M08F é 1,00.
+
+- Impressora: Phomemo M08F, firmware 1.2.1, papel Liumate.
+- Caminho confirmado: Web Bluetooth no Chrome, escrita em `FF02`.
+- A F2 mantém 3 semanas e o Bluetooth direto passa a ser o caminho padrão de impressão.
+
+**Configuração que funcionou**
+
+| Item                          | Valor                                                                                          |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| Presets                       | "Estilo M110" e "Estilo M02" funcionaram, os dois. Nenhum byte digitado à mão.                 |
+| Bytes antes do raster         | M110: `1b 4e 0d 05 1b 4e 04 0f`. M02: `1b 40 1b 61 01 1f 11 02 04`.                            |
+| Bytes depois do raster        | M110: `1f f0 05 00 1f f0 03 00`. M02: `1b 64 02 1b 64 02 1f 11 08 1f 11 0e 1f 11 07 1f 11 09`. |
+| Comando de raster             | `GS v 0` (`1d 76 30 00`), faixas de 64 linhas                                                  |
+| Característica de escrita     | `FF02`, escrita sem resposta (a opção "com resposta" ficou desmarcada)                         |
+| Folha de teste                | 1632 × 1199 pontos (204 × 150 mm) em papel A4, cerca de 239 KB                                 |
+| Tempo de envio                | 42,2 s a 5,6 KB/s, limitado pela pausa entre blocos                                            |
+| Largura útil                  | 204 mm confirmada: a moldura saiu inteira                                                      |
+| Notificações em `FF01`/`FF03` | Não registradas neste teste                                                                    |
+
+**Estimativa para uma folha A4 inteira:** 1632 × 2374 pontos são cerca de 484 KB, então perto de
+86 s com os ajustes atuais. Para baixar isso, testar blocos maiores e pausa menor, e ver até onde
+a impressora aguenta sem perder dados.
+
+**Ainda por testar**
+
+1. Enviar a folha **sem nenhum preset** (campos vazios), para saber se o raster sozinho basta.
+2. Variar densidade (`1b 4e 04 NN`, de 01 a 0f) e velocidade (`1b 4e 0d NN`, de 01 a 05) no papel
+   Liumate, para achar o contraste certo para transferência.
+3. Testar linhas de 0,25 e 0,375 mm e ver qual transfere melhor.
+4. Verificar se a folha sai inteira da impressora ao fim ou fica presa. Decide se o avanço de papel
+   do rodapé M02 (`1b 64 02`) é necessário.
+
 ## Registrar resultados
 
 Cole o relatório do spike Bluetooth e a contagem de aprovadas do spike de estilos em

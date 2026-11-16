@@ -8,6 +8,7 @@ import {
   requestPrinter,
   writeChunks,
 } from "../../core/printing/bluetooth";
+import { DEFAULT_M08F_JOB, encodeM08fJob, type M08fDialect } from "../../core/printing/phomemoM08f";
 import { PHOMEMO_M08F } from "../../core/printing/profiles";
 import {
   bytesToHex,
@@ -67,6 +68,10 @@ export function SpikeBluetooth() {
   const [hex, setHex] = useState("1b 40");
   const [prefix, setPrefix] = useState("");
   const [suffix, setSuffix] = useState("");
+  const [useEncoder, setUseEncoder] = useState(true);
+  const [dialect, setDialect] = useState<M08fDialect>(DEFAULT_M08F_JOB.dialect);
+  const [speed, setSpeed] = useState(DEFAULT_M08F_JOB.speed);
+  const [density, setDensity] = useState(DEFAULT_M08F_JOB.density);
   const [chunkSize, setChunkSize] = useState(128);
   const [delayMs, setDelayMs] = useState(20);
   const [bandRows, setBandRows] = useState(64);
@@ -203,21 +208,29 @@ export function SpikeBluetooth() {
       const widthPx = Math.floor(mmToPx(PHOMEMO_M08F.printableWidthMm, dpi) / 8) * 8;
       const heightPx = mmToPx(heightMm, dpi);
       const packed = packBits(testPattern({ widthPx, heightPx, dpi }));
-      const bands = escPosRasterBands(packed, bandRows);
-      const head = hexToBytes(prefix);
-      const tail = hexToBytes(suffix);
-      const total = head.length + tail.length + bands.reduce((s, b) => s + b.length, 0);
-      const all = new Uint8Array(total);
-      let off = 0;
-      for (const part of [head, ...bands, tail]) {
-        all.set(part, off);
-        off += part.length;
+      let all: Uint8Array<ArrayBuffer>;
+      if (useEncoder) {
+        all = encodeM08fJob(packed, { dialect, speed, density, bandRows });
+      } else {
+        const bands = escPosRasterBands(packed, bandRows);
+        const head = hexToBytes(prefix);
+        const tail = hexToBytes(suffix);
+        const total = head.length + tail.length + bands.reduce((s, b) => s + b.length, 0);
+        all = new Uint8Array(total);
+        let off = 0;
+        for (const part of [head, ...bands, tail]) {
+          all.set(part, off);
+          off += part.length;
+        }
       }
       log(
         "info",
         `Folha de teste: ${widthPx}×${heightPx} pontos a ${dpi} dpi, ${packed.rowBytes} bytes por linha.`,
       );
-      await send(all, "Folha de teste (GS v 0, experimental)");
+      await send(
+        all,
+        useEncoder ? `Folha de teste (encoder ${dialect})` : "Folha de teste (manual)",
+      );
     } catch (e) {
       log("err", errorText(e));
     }
@@ -351,12 +364,72 @@ export function SpikeBluetooth() {
         <h3>Folha de teste de escala</h3>
         <p className="muted">
           Envia uma moldura, um quadrado de 100 mm e uma régua em raster de 1 bit a{" "}
-          {PHOMEMO_M08F.dpi} dpi com o comando ESC/POS GS v 0. O protocolo do M08F não está
-          confirmado, então pode não imprimir. Use os campos de bytes antes e depois para testar
-          comandos de início e avanço.
+          {PHOMEMO_M08F.dpi} dpi com o comando GS v 0. O M08F imprimiu com os dois dialetos abaixo
+          em 16 nov 2026. Os campos manuais servem para testar variações.
         </p>
         <div className="field">
-          <span className="label">Sequências de outros modelos Phomemo</span>
+          <label
+            className="row"
+            htmlFor="enc"
+            style={{ textTransform: "none", letterSpacing: 0, fontSize: 13, color: "var(--fg)" }}
+          >
+            <input
+              id="enc"
+              type="checkbox"
+              checked={useEncoder}
+              onChange={(e) => setUseEncoder(e.target.checked)}
+            />
+            Usar o encoder do app (sequência confirmada no M08F)
+          </label>
+        </div>
+        {useEncoder ? (
+          <>
+            <div className="field">
+              <label htmlFor="dialect">Dialeto</label>
+              <select
+                id="dialect"
+                value={dialect}
+                onChange={(e) => setDialect(e.target.value as M08fDialect)}
+              >
+                <option value="m110">M110: velocidade e densidade ajustáveis</option>
+                <option value="m02">M02: sequência fixa, com avanço de papel</option>
+              </select>
+            </div>
+            {dialect === "m110" ? (
+              <>
+                <div className="field">
+                  <label htmlFor="speed">Velocidade: {speed}</label>
+                  <input
+                    id="speed"
+                    type="range"
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={speed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="density">Densidade: {density}</label>
+                  <input
+                    id="density"
+                    type="range"
+                    min={1}
+                    max={15}
+                    step={1}
+                    value={density}
+                    onChange={(e) => setDensity(Number(e.target.value))}
+                  />
+                  <span className="muted">
+                    Mais alto escurece o traço. Teste valores para achar o melhor no papel Liumate.
+                  </span>
+                </div>
+              </>
+            ) : null}
+          </>
+        ) : null}
+        <div className="field">
+          <span className="label">Campos manuais, só valem com o encoder desligado</span>
           <div className="row">
             {PRESETS.map((p) => (
               <button
