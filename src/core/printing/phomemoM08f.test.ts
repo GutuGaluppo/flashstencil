@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_M08F_JOB, encodeM08fJob, m08fFooter, m08fHeader } from "./phomemoM08f";
+import {
+  DEFAULT_M08F_JOB,
+  encodeM08fJob,
+  m08fFooter,
+  m08fHeader,
+  withTailFeed,
+} from "./phomemoM08f";
 import { packBits } from "./raster";
 
 const packed = packBits({ data: new Float32Array(16 * 130).fill(0), width: 16, height: 130 });
@@ -56,7 +62,7 @@ describe("encodeM08fJob", () => {
 
   it("o tamanho total soma cabeçalho, 3 faixas e rodapé", () => {
     // 130 linhas em faixas de 64: 64 + 64 + 2.
-    const job = encodeM08fJob(packed, { bandRows: 64 });
+    const job = encodeM08fJob(packed, { bandRows: 64, tailFeedMm: 0 });
     const expected = 8 + (8 + 2 * 64) + (8 + 2 * 64) + (8 + 2 * 2) + 8;
     expect(job.length).toBe(expected);
   });
@@ -70,5 +76,25 @@ describe("encodeM08fJob", () => {
   it("usa o dialeto m02 quando pedido", () => {
     const job = encodeM08fJob(packed, { dialect: "m02" });
     expect(hex(job.subarray(0, 9))).toBe("1b 40 1b 61 01 1f 11 02 04");
+  });
+});
+
+describe("withTailFeed", () => {
+  it("acrescenta linhas em branco proporcionais aos mm", () => {
+    const out = withTailFeed(packed, 20);
+    expect(out.heightPx).toBe(130 + 160);
+    expect(out.data.length).toBe(out.heightPx * out.rowBytes);
+    expect(out.data.subarray(130 * out.rowBytes).every((b) => b === 0)).toBe(true);
+  });
+
+  it("zero não muda a imagem", () => {
+    expect(withTailFeed(packed, 0)).toBe(packed);
+  });
+
+  it("o trabalho padrão leva o avanço final", () => {
+    const withFeed = encodeM08fJob(packed);
+    const without = encodeM08fJob(packed, { tailFeedMm: 0 });
+    expect(withFeed.length).toBeGreaterThan(without.length);
+    expect(() => encodeM08fJob(packed, { tailFeedMm: 101 })).toThrow(RangeError);
   });
 });

@@ -1,3 +1,5 @@
+import { mmToPx } from "../units";
+import { PHOMEMO_M08F } from "./profiles";
 import { escPosRasterBands, type Packed1Bit } from "./raster";
 
 /**
@@ -18,6 +20,11 @@ export interface M08fJobOptions {
   density: number;
   /** Linhas por comando de raster, de 1 a 255. */
   bandRows: number;
+  /**
+   * Papel em branco ao final, em mm. A M08F para de puxar a folha ao acabar o raster e deixa 1 a
+   * 2 cm presos dentro; linhas vazias empurram a folha para fora sem gastar tinta.
+   */
+  tailFeedMm: number;
 }
 
 export const DEFAULT_M08F_JOB: M08fJobOptions = {
@@ -25,6 +32,7 @@ export const DEFAULT_M08F_JOB: M08fJobOptions = {
   speed: 5,
   density: 15,
   bandRows: 64,
+  tailFeedMm: 20,
 };
 
 function assertRange(name: string, value: number, min: number, max: number): void {
@@ -54,6 +62,15 @@ export function m08fFooter(dialect: M08fDialect): Uint8Array<ArrayBuffer> {
   return new Uint8Array([0x1f, 0xf0, 0x05, 0x00, 0x1f, 0xf0, 0x03, 0x00]);
 }
 
+/** Acrescenta linhas em branco ao fim da imagem. */
+export function withTailFeed(packed: Packed1Bit, feedMm: number): Packed1Bit {
+  const extra = feedMm > 0 ? mmToPx(feedMm, PHOMEMO_M08F.dpi) : 0;
+  if (extra === 0) return packed;
+  const data = new Uint8Array(packed.data.length + extra * packed.rowBytes);
+  data.set(packed.data);
+  return { ...packed, heightPx: packed.heightPx + extra, data };
+}
+
 /** Monta o fluxo completo de um trabalho: início, faixas de raster e fim. */
 export function encodeM08fJob(
   packed: Packed1Bit,
@@ -61,8 +78,11 @@ export function encodeM08fJob(
 ): Uint8Array<ArrayBuffer> {
   const o: M08fJobOptions = { ...DEFAULT_M08F_JOB, ...options };
   assertRange("Linhas por faixa", o.bandRows, 1, 255);
+  if (!Number.isFinite(o.tailFeedMm) || o.tailFeedMm < 0 || o.tailFeedMm > 100) {
+    throw new RangeError("Avanço final precisa estar entre 0 e 100 mm.");
+  }
   const header = m08fHeader(o);
-  const bands = escPosRasterBands(packed, o.bandRows);
+  const bands = escPosRasterBands(withTailFeed(packed, o.tailFeedMm), o.bandRows);
   const footer = m08fFooter(o.dialect);
 
   const total = header.length + bands.reduce((s, b) => s + b.length, 0) + footer.length;

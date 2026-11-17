@@ -75,6 +75,7 @@ export function SpikeBluetooth() {
   const [chunkSize, setChunkSize] = useState(128);
   const [delayMs, setDelayMs] = useState(20);
   const [bandRows, setBandRows] = useState(64);
+  const [tailFeedMm, setTailFeedMm] = useState(DEFAULT_M08F_JOB.tailFeedMm);
   const [heightMm, setHeightMm] = useState(150);
   const [withResponse, setWithResponse] = useState(false);
   const [progress, setProgress] = useState<[number, number] | null>(null);
@@ -210,7 +211,7 @@ export function SpikeBluetooth() {
       const packed = packBits(testPattern({ widthPx, heightPx, dpi }));
       let all: Uint8Array<ArrayBuffer>;
       if (useEncoder) {
-        all = encodeM08fJob(packed, { dialect, speed, density, bandRows });
+        all = encodeM08fJob(packed, { dialect, speed, density, bandRows, tailFeedMm });
       } else {
         const bands = escPosRasterBands(packed, bandRows);
         const head = hexToBytes(prefix);
@@ -394,6 +395,21 @@ export function SpikeBluetooth() {
                 <option value="m110">M110: velocidade e densidade ajustáveis</option>
                 <option value="m02">M02: sequência fixa, com avanço de papel</option>
               </select>
+            </div>
+            <div className="field">
+              <label htmlFor="tailfeed">Avanço final: {tailFeedMm} mm</label>
+              <input
+                id="tailfeed"
+                type="range"
+                min={0}
+                max={60}
+                step={5}
+                value={tailFeedMm}
+                onChange={(e) => setTailFeedMm(Number(e.target.value))}
+              />
+              <span className="muted">
+                Linhas em branco no fim para a folha sair inteira. Suba se ainda prender.
+              </span>
             </div>
             {dialect === "m110" ? (
               <>
