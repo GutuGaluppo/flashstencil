@@ -37,7 +37,7 @@ Detalhes, protocolo descoberto e próximos testes em [`docs/F0-spikes.md`](docs/
 ## Stack
 
 React 19, TypeScript, Vite, Web Bluetooth, Web Workers, Vitest e Biome. O deploy é estático, no
-Cloudflare Pages.
+Vercel.
 
 ## Rodar
 
@@ -61,10 +61,11 @@ src/
     spike-styles/      página do spike de estilos (#estilos)
     spike-bluetooth/   página do spike Bluetooth (#bluetooth)
     print/             planejador de folhas
-public/_headers        cabeçalhos do Cloudflare Pages
+public/_headers        cabeçalhos para o Cloudflare Pages
+vercel.json            build e cabeçalhos do Vercel
 ```
 
 ## Deploy
 
-`pnpm build` e publicar `dist/` no Cloudflare Pages. O arquivo `public/_headers` aplica
-isolamento de origem e CSP.
+O Vercel roda `pnpm build` e publica `dist/`. O `vercel.json` aplica isolamento de origem e CSP.
+No Cloudflare Pages, o `public/_headers` faz o mesmo.
