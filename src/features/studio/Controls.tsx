@@ -91,7 +91,7 @@ export function StylePanel({ params, onParams, thumbs, thumbAspect }: StyleProps
       </fieldset>
 
       <div className="sliders">
-        {params.style === "outline" ? (
+        {params.style !== "engraving" ? (
           <>
             <Slider
               id="s-detail"

@@ -205,7 +205,6 @@ export function Stage(p: Props) {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(pos)}
-                onPointerDown={(e) => e.stopPropagation()}
                 onKeyDown={(e) => {
                   const step = e.shiftKey ? 10 : 2;
                   if (e.key === "ArrowLeft") setPos((v) => Math.max(0, v - step));

@@ -12,22 +12,46 @@ const base = DEFAULT_PARAMS;
 /** Atalhos na linguagem do estúdio. Cada um é só uma combinação dos mesmos controles. */
 export const PRESETS: Preset[] = [
   {
+    id: "fiel",
+    name: "Fiel",
+    hint: "Mantém o desenho como está",
+    params: {
+      ...base,
+      style: "trace",
+      uniform: false,
+      detail: 0.6,
+      threshold: 0.3,
+      thickness: 0,
+      cleanup: 14,
+    },
+  },
+  {
     id: "fina",
     name: "Linha fina",
-    hint: "Muito detalhe, traço delicado",
-    params: { ...base, style: "outline", detail: 0.85, threshold: 0.1, thickness: 0, cleanup: 12 },
+    hint: "Traço único e delicado",
+    params: {
+      ...base,
+      style: "trace",
+      uniform: true,
+      detail: 0.7,
+      threshold: 0.3,
+      thickness: 1,
+      cleanup: 20,
+    },
   },
   {
-    id: "firme",
-    name: "Traço firme",
-    hint: "Contorno marcado para blackwork",
-    params: { ...base, style: "outline", detail: 0.8, threshold: 0.12, thickness: 2, cleanup: 10 },
-  },
-  {
-    id: "limpo",
-    name: "Contorno limpo",
-    hint: "Só o essencial da forma",
-    params: { ...base, style: "outline", detail: 0.55, threshold: 0.22, thickness: 1, cleanup: 50 },
+    id: "sombra",
+    name: "Definir sombreado",
+    hint: "Hachura em tracejado e pontilhado, X no preto",
+    params: {
+      ...base,
+      style: "shade",
+      uniform: false,
+      detail: 0.7,
+      threshold: 0.35,
+      thickness: 1,
+      cleanup: 30,
+    },
   },
   {
     id: "gravura",
@@ -37,7 +61,7 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-export const DEFAULT_PRESET = PRESETS[1] as Preset;
+export const DEFAULT_PRESET = PRESETS[0] as Preset;
 
 /** Preset cujos parâmetros são exatamente estes, se houver. */
 export function matchPreset(p: StyleParams): Preset | undefined {
@@ -50,6 +74,7 @@ function sameParams(a: StyleParams, b: StyleParams): boolean {
     return a.spacing === b.spacing && a.angle === b.angle && a.maxWidth === b.maxWidth;
   }
   return (
+    a.uniform === b.uniform &&
     a.detail === b.detail &&
     a.threshold === b.threshold &&
     a.thickness === b.thickness &&

@@ -4,12 +4,15 @@ import {
   engraving,
   type Gray,
   removeSmallComponents,
+  shade,
+  skeletonize,
   thicken,
   toGray,
+  trace,
   xdog,
 } from "./filters";
 
-export type StyleId = "outline" | "engraving";
+export type StyleId = "trace" | "shade" | "outline" | "engraving";
 
 export interface StyleParams {
   style: StyleId;
@@ -21,6 +24,8 @@ export interface StyleParams {
   thickness: number;
   /** Outline: área mínima de um traço, em pixels. */
   cleanup: number;
+  /** Trace: linha de espessura única (afinada e engrossada de novo) em vez do traço original. */
+  uniform: boolean;
   /** Engraving: distância entre linhas, em pixels. */
   spacing: number;
   /** Engraving: ângulo das linhas, em graus. */
@@ -30,7 +35,8 @@ export interface StyleParams {
 }
 
 export const DEFAULT_PARAMS: StyleParams = {
-  style: "outline",
+  style: "trace",
+  uniform: false,
   detail: 0.55,
   threshold: 0.35,
   thickness: 1,
@@ -78,6 +84,28 @@ export function runStyle(
       angle: p.angle,
       maxWidth: p.maxWidth,
     });
+  }
+  if (p.style === "shade") {
+    return shade(gray, {
+      smooth: (1 + (1 - p.detail) * 3) * scale,
+      spacing: Math.max(3, 8 - p.detail * 4) * scale,
+      angle: p.angle,
+      dark: 0.38 - p.threshold * 0.3,
+      minArea: Math.max(8, p.cleanup * 4) * scale * scale,
+      scale,
+      weight: p.thickness,
+    });
+  }
+  if (p.style === "trace") {
+    // detalhe alto olha uma vizinhança pequena; o limiar sobe o contraste exigido.
+    const ink = trace(gray, {
+      window: (16 - p.detail * 9) * scale,
+      contrast: 0.05 + p.threshold * 0.3,
+      denoise: 0.8 * scale,
+    });
+    const clean = removeSmallComponents(ink, p.cleanup * scale * scale);
+    const shaped = p.uniform ? skeletonize(clean) : clean;
+    return thicken(shaped, Math.round(p.thickness * scale));
   }
   const lines = xdog(gray, xdogFromParams(p, scale));
   return thicken(
