@@ -7,6 +7,7 @@ export interface WorkerRequest {
   width: number;
   height: number;
   params: StyleParams;
+  referenceSide?: number;
 }
 
 export type WorkerResponse =
@@ -21,10 +22,10 @@ export type WorkerResponse =
   | { id: number; ok: false; error: string };
 
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
-  const { id, rgba, width, height, params } = event.data;
+  const { id, rgba, width, height, params, referenceSide } = event.data;
   try {
     const t0 = performance.now();
-    const out = runStyle(rgba, width, height, params);
+    const out = runStyle(rgba, width, height, params, referenceSide);
     const ms = performance.now() - t0;
     const ink = out.data as Float32Array<ArrayBuffer>;
     const msg: WorkerResponse = { id, ok: true, ink, width, height, ms };

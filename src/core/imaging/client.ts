@@ -33,11 +33,18 @@ export class StyleWorkerClient {
     };
   }
 
-  run(image: ImageData, params: StyleParams): Promise<StyleResult> {
+  run(image: ImageData, params: StyleParams, referenceSide?: number): Promise<StyleResult> {
     const id = this.nextId++;
     // Copia os pixels para poder transferir sem esvaziar a imagem original.
     const rgba = new Uint8ClampedArray(image.data);
-    const req: WorkerRequest = { id, rgba, width: image.width, height: image.height, params };
+    const req: WorkerRequest = {
+      id,
+      rgba,
+      width: image.width,
+      height: image.height,
+      params,
+      referenceSide,
+    };
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.worker.postMessage(req, [rgba.buffer]);

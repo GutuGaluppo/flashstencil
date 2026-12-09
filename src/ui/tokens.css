@@ -1,59 +1,49 @@
-/* Tokens da identidade FlashStencil. Escuro por padrão, claro completo. */
+/*
+ * Tokens do FlashStencil. A identidade vem da folha de estúdio: preto tinta, papel osso e o violeta
+ * do papel de transferência. Só existe tema escuro: tatuador trabalha em luz baixa e o papel do
+ * stencil precisa ser a coisa mais clara da tela.
+ */
 :root {
   color-scheme: dark;
-  --bg: #0e0d12;
-  --surface: #16151c;
-  --surface-2: #1e1d26;
+
+  --bg: #09080c;
+  --surface: #121117;
+  --surface-2: #1b1a22;
+  --surface-3: #24222d;
   --line: #2b2934;
-  --fg: #eceaf2;
-  --muted: #a19eb0;
-  --accent: #9b84ff;
-  --accent-ink: #0e0d12;
-  --accent-soft: #251f42;
+  --line-soft: #1e1c25;
+
+  --fg: #f2eee5;
+  --muted: #a09bb0;
+  --faint: #6e697e;
+
+  --paper: #ece6d8;
+  --paper-2: #e0d9c6;
+  --paper-ink: #17141f;
+
+  --accent: #a38bff;
+  --accent-strong: #7c5cff;
+  --accent-ink: #0e0a22;
+  --accent-soft: rgba(163, 139, 255, 0.14);
+  --hot: #ff5a36;
+
   --signal: #ff7b7b;
   --ok: #4ade9a;
   --warn: #f5b84b;
-  --paper: #fbfaf8;
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 14px;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-xl: 26px;
+
   --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
   --font-body: "Inter Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-}
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --bg: #f5f4f9;
-    --surface: #ffffff;
-    --surface-2: #ecebf3;
-    --line: #d9d7e5;
-    --fg: #17151f;
-    --muted: #5f5b70;
-    --accent: #5b3fe0;
-    --accent-ink: #ffffff;
-    --accent-soft: #e8e3ff;
-    --signal: #c42b2b;
-    --ok: #0f7a55;
-    --warn: #80540a;
-  }
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f5f4f9;
-  --surface: #ffffff;
-  --surface-2: #ecebf3;
-  --line: #d9d7e5;
-  --fg: #17151f;
-  --muted: #5f5b70;
-  --accent: #5b3fe0;
-  --accent-ink: #ffffff;
-  --accent-soft: #e8e3ff;
-  --signal: #c42b2b;
-  --ok: #0f7a55;
-  --warn: #80540a;
+  /* Curvas do Emil Kowalski: o ease-out nativo é fraco demais para parecer intencional. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

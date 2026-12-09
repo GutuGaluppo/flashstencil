@@ -250,3 +250,329 @@ export function renderToRgba(img: Gray, opts: RenderOptions): Uint8ClampedArray 
   }
   return out;
 }
+
+export interface TraceOptions {
+  /** Raio, em pixels, da vizinhança usada para decidir o que é traço. Menor dá mais detalhe. */
+  window: number;
+  /** Quanto o pixel precisa ser mais escuro que a vizinhança para virar tinta, de 0 a 1. */
+  contrast: number;
+  /** Desfoque que tira o ruído de JPEG antes de decidir, em pixels. */
+  denoise: number;
+}
+
+/** Estica os níveis para que o percentil 1 vire 0 e o 99 vire 1. Fotos opacas passam a ter contraste. */
+export function stretchLevels(gray: Gray): Gray {
+  const hist = new Uint32Array(256);
+  for (const v of gray.data) {
+    const k = Math.min(255, Math.max(0, Math.round(v * 255)));
+    hist[k] = (hist[k] ?? 0) + 1;
+  }
+  const total = gray.data.length;
+  const at = (q: number) => {
+    let acc = 0;
+    for (let i = 0; i < 256; i++) {
+      acc += hist[i] ?? 0;
+      if (acc >= total * q) return i / 255;
+    }
+    return 1;
+  };
+  const lo = at(0.01);
+  const hi = Math.max(lo + 0.1, at(0.99));
+  const data = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    data[i] = Math.min(1, Math.max(0, ((gray.data[i] ?? 0) - lo) / (hi - lo)));
+  }
+  return { data, width: gray.width, height: gray.height };
+}
+
+/**
+ * Traço fiel ao desenho: o pixel vira tinta quando é mais escuro que a média da vizinhança.
+ * Traços finos são mantidos como estão e áreas pretas grandes viram contorno, o que é o certo
+ * para um stencil. Devolve 0 na tinta e 1 no papel, com borda suave.
+ */
+export function trace(gray: Gray, opts: TraceOptions): Gray {
+  const stretched = stretchLevels(gray);
+  const base = opts.denoise > 0 ? gaussianBlur(stretched, opts.denoise) : stretched;
+  const local = gaussianBlur(stretched, opts.window);
+  const out = new Float32Array(gray.data.length);
+  const soft = 0.025;
+  for (let i = 0; i < out.length; i++) {
+    const l = local.data[i] ?? 1;
+    // contraste relativo: uma tatuagem em pele (0,2 contra 0,5) pesa tanto quanto tinta sobre papel
+    const d = l - (base.data[i] ?? 1) - opts.contrast * Math.max(0.35, l);
+    const t = Math.min(1, Math.max(0, (d + soft) / (2 * soft)));
+    out[i] = 1 - t * t * (3 - 2 * t);
+  }
+  return { data: out, width: gray.width, height: gray.height };
+}
+
+/** Afinamento de Zhang-Suen sobre o limiar de 0,5. Cada traço vira uma linha de 1 pixel. */
+export function skeletonize(src: Gray): Gray {
+  const { width: w, height: h } = src;
+  const px = new Uint8Array(w * h);
+  for (let i = 0; i < px.length; i++) px[i] = (src.data[i] ?? 1) < 0.5 ? 1 : 0;
+  const drop: number[] = [];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let step = 0; step < 2; step++) {
+      drop.length = 0;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          if (!px[i]) continue;
+          const p2 = px[i - w] ?? 0;
+          const p3 = px[i - w + 1] ?? 0;
+          const p4 = px[i + 1] ?? 0;
+          const p5 = px[i + w + 1] ?? 0;
+          const p6 = px[i + w] ?? 0;
+          const p7 = px[i + w - 1] ?? 0;
+          const p8 = px[i - 1] ?? 0;
+          const p9 = px[i - w - 1] ?? 0;
+          const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+          if (b < 2 || b > 6) continue;
+          const a =
+            (!p2 && p3 ? 1 : 0) +
+            (!p3 && p4 ? 1 : 0) +
+            (!p4 && p5 ? 1 : 0) +
+            (!p5 && p6 ? 1 : 0) +
+            (!p6 && p7 ? 1 : 0) +
+            (!p7 && p8 ? 1 : 0) +
+            (!p8 && p9 ? 1 : 0) +
+            (!p9 && p2 ? 1 : 0);
+          if (a !== 1) continue;
+          if (step === 0) {
+            if (p2 * p4 * p6 !== 0 || p4 * p6 * p8 !== 0) continue;
+          } else if (p2 * p4 * p8 !== 0 || p2 * p6 * p8 !== 0) continue;
+          drop.push(i);
+        }
+      }
+      for (const i of drop) px[i] = 0;
+      if (drop.length > 0) changed = true;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = px[i] ? 0 : 1;
+  return { data: out, width: w, height: h };
+}
+
+export interface ShadeOptions {
+  /** Desfoque que suaviza os tons antes de decidir o que é sombra, em pixels. */
+  smooth: number;
+  /** Distância entre as linhas de hachura, em pixels. */
+  spacing: number;
+  /** Ângulo da hachura, em graus. */
+  angle: number;
+  /** Abaixo deste tom (0 a 1) a área é preto puro e recebe contorno leve e X. */
+  dark: number;
+  /** Área mínima, em pixels, de uma mancha para existir. */
+  minArea: number;
+  /** Escala de resolução: comprimento dos tracejados, tamanho dos X e raio das linhas. */
+  scale: number;
+  /** Raio extra do contorno sólido, em pixels de referência. */
+  weight: number;
+}
+
+/** Região de tinta (valor 0) sem ilhas nem buracos menores que minArea. */
+function cleanMask(mask: Gray, minArea: number): Gray {
+  const noIslands = removeSmallComponents(mask, minArea);
+  const inverted: Gray = {
+    data: noIslands.data.map((v) => 1 - v),
+    width: mask.width,
+    height: mask.height,
+  };
+  const noHoles = removeSmallComponents(inverted, minArea);
+  return { data: noHoles.data.map((v) => 1 - v), width: mask.width, height: mask.height };
+}
+
+function insideMask(gray: Gray, below: number): Gray {
+  const data = new Float32Array(gray.data.length);
+  for (let i = 0; i < data.length; i++) data[i] = (gray.data[i] ?? 1) < below ? 0 : 1;
+  return { data, width: gray.width, height: gray.height };
+}
+
+/** Pixels de borda de uma região (valor 0). A borda da imagem não conta como borda. */
+function edgeOf(mask: Gray): Uint8Array {
+  const { width: w, height: h } = mask;
+  const edge = new Uint8Array(w * h);
+  const out = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < w && y < h && (mask.data[y * w + x] ?? 1) >= 0.5;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if ((mask.data[y * w + x] ?? 1) >= 0.5) continue;
+      if (out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1)) edge[y * w + x] = 1;
+    }
+  }
+  return edge;
+}
+
+/** Distância de cada pixel de tinta (valor 0) até o papel mais próximo, aproximada. */
+function distanceInside(mask: Gray): Float32Array {
+  const { width: w, height: h } = mask;
+  const d = new Float32Array(w * h);
+  const big = 1e6;
+  for (let i = 0; i < d.length; i++) d[i] = (mask.data[i] ?? 1) < 0.5 ? big : 0;
+  const at = (x: number, y: number) =>
+    x < 0 || y < 0 || x >= w || y >= h ? 0 : (d[y * w + x] ?? 0);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if ((d[i] ?? 0) === 0) continue;
+      d[i] = Math.min(
+        d[i] ?? big,
+        at(x - 1, y) + 1,
+        at(x, y - 1) + 1,
+        at(x - 1, y - 1) + 1.414,
+        at(x + 1, y - 1) + 1.414,
+      );
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      if ((d[i] ?? 0) === 0) continue;
+      d[i] = Math.min(
+        d[i] ?? big,
+        at(x + 1, y) + 1,
+        at(x, y + 1) + 1,
+        at(x + 1, y + 1) + 1.414,
+        at(x - 1, y + 1) + 1.414,
+      );
+    }
+  }
+  return d;
+}
+
+function drawX(out: Uint8Array, w: number, h: number, cx: number, cy: number, half: number) {
+  const r = Math.max(1, Math.round(half));
+  for (let k = -r; k <= r; k++) {
+    for (const [x, y] of [
+      [cx + k, cy + k],
+      [cx + k, cy - k],
+    ] as const) {
+      if (x >= 0 && y >= 0 && x < w && y < h) out[y * w + x] = 1;
+    }
+  }
+}
+
+/** Um X em cada mancha de sombra cheia, repetido em manchas grandes. */
+function marks(dark: Gray, scale: number): Uint8Array {
+  const { width: w, height: h } = dark;
+  const out = new Uint8Array(w * h);
+  const dist = distanceInside(dark);
+  const seen = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  const step = Math.max(8, Math.round(60 * scale));
+  for (let start = 0; start < dist.length; start++) {
+    if ((dark.data[start] ?? 1) >= 0.5 || seen[start]) continue;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+    seen[start] = 1;
+    let best = start;
+    const picks: number[] = [];
+    while (head < tail) {
+      const p = queue[head++] ?? 0;
+      if ((dist[p] ?? 0) > (dist[best] ?? 0)) best = p;
+      const x = p % w;
+      const y = (p - x) / w;
+      if ((dist[p] ?? 0) >= 5 * scale && x % step === 0 && y % step === 0) picks.push(p);
+      for (const q of [
+        x > 0 ? p - 1 : -1,
+        x < w - 1 ? p + 1 : -1,
+        y > 0 ? p - w : -1,
+        y < h - 1 ? p + w : -1,
+      ]) {
+        if (q < 0 || seen[q] || (dark.data[q] ?? 1) >= 0.5) continue;
+        seen[q] = 1;
+        queue[tail++] = q;
+      }
+    }
+    if (picks.length === 0 && (dist[best] ?? 0) >= 3 * scale) picks.push(best);
+    for (const p of picks) {
+      const x = p % w;
+      const y = (p - x) / w;
+      drawX(out, w, h, x, y, Math.min((dist[p] ?? 0) - 1, 6 * scale));
+    }
+  }
+  return out;
+}
+
+function grow(src: Uint8Array, w: number, h: number, radius: number): Gray {
+  const g: Gray = { data: new Float32Array(w * h), width: w, height: h };
+  for (let i = 0; i < src.length; i++) g.data[i] = src[i] ? 0 : 1;
+  return thicken(g, radius);
+}
+
+/**
+ * Sombreado definido, como um tatuador marca o stencil: contorno sólido, curvas tracejadas nos
+ * tons médios e as áreas de sombra cheia circundadas e marcadas com X para pintar depois.
+ */
+export function shade(gray: Gray, opts: ShadeOptions): Gray {
+  const { width: w, height: h } = gray;
+  const stretched = stretchLevels(gray);
+  const tones = gaussianBlur(stretched, opts.smooth);
+  const soft = gaussianBlur(stretched, opts.smooth * 1.6);
+  const s = opts.scale;
+
+  const solid = new Uint8Array(w * h);
+  const thinDark = new Uint8Array(w * h);
+
+  // silhueta: traço sólido
+  const silhouette = cleanMask(insideMask(tones, 0.93), opts.minArea);
+  for (const [i, v] of edgeOf(silhouette).entries()) if (v) solid[i] = 1;
+
+  // preto puro: contorno leve e X, sem hachura
+  const darkMask = cleanMask(insideMask(tones, opts.dark), opts.minArea);
+  for (const [i, v] of edgeOf(darkMask).entries()) if (v) thinDark[i] = 1;
+
+  // hachura: linhas paralelas. O tom define o desenho: tracejado denso no escuro,
+  // tracejado curto no médio, pontilhado no claro e nada no branco.
+  const hatch = new Float32Array(w * h).fill(1);
+  const rad = (opts.angle * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const lineHalf = Math.max(0.7, 0.55 * s);
+  const longPeriod = 15 * s;
+  const dotPeriod = 8 * s;
+  const range = 0.9 - opts.dark;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = x * cos + y * sin;
+      const along = -x * sin + y * cos;
+      const row = Math.round(u / opts.spacing);
+      if (Math.abs(u - row * opts.spacing) > lineHalf) continue;
+      const tone = soft.data[y * w + x] ?? 1;
+      if (tone >= 0.9 || tone < opts.dark) continue;
+      // o tom é lido no centro de cada traço, para o traço sair inteiro
+      const coverage = (0.9 - tone) / range;
+      const period = coverage < 0.3 ? dotPeriod : longPeriod;
+      const cell = Math.floor(along / period);
+      const centre = (cell + 0.5) * period;
+      const cu = row * opts.spacing;
+      const cx = Math.round(cu * cos - centre * sin);
+      const cy = Math.round(cu * sin + centre * cos);
+      const cTone =
+        soft.data[Math.min(h - 1, Math.max(0, cy)) * w + Math.min(w - 1, Math.max(0, cx))] ?? tone;
+      if (cTone < opts.dark) continue;
+      const c = Math.min(1, Math.max(0, (0.9 - cTone) / range));
+      const phase = along / period - cell;
+      const on = c < 0.3 ? 0.2 : 0.35 + 0.6 * c;
+      if (phase < on) hatch[y * w + x] = 0;
+    }
+  }
+
+  const layers = [
+    grow(solid, w, h, Math.round((0.4 + 0.5 * opts.weight) * s)),
+    grow(thinDark, w, h, Math.round(0.3 * s)),
+    { data: hatch, width: w, height: h },
+    grow(marks(darkMask, s), w, h, Math.round(0.5 * s)),
+  ];
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) {
+    let v = 1;
+    for (const layer of layers) v = Math.min(v, layer.data[i] ?? 1);
+    out[i] = v;
+  }
+  return { data: out, width: w, height: h };
+}
