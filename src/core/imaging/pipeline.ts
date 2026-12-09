@@ -40,11 +40,23 @@ export const DEFAULT_PARAMS: StyleParams = {
   maxWidth: DEFAULT_ENGRAVING.maxWidth,
 };
 
+/**
+ * Os parâmetros em pixels valem para uma imagem cujo lado maior tem `referenceSide` pixels. Em outra
+ * resolução eles escalam junto, então o mesmo ajuste dá o mesmo desenho na pré-visualização e na
+ * impressão. Sem `referenceSide`, vale o lado da própria imagem até 1100 px.
+ */
+export const REFERENCE_SIDE = 1100;
+
+export function resolutionScale(width: number, height: number, referenceSide?: number): number {
+  const long = Math.max(width, height);
+  return long / Math.max(1, referenceSide ?? Math.min(long, REFERENCE_SIDE));
+}
+
 /** Mapeia os controles de 0 a 1 para os parâmetros do XDoG. */
-export function xdogFromParams(p: StyleParams) {
+export function xdogFromParams(p: StyleParams, scale = 1) {
   return {
     ...DEFAULT_XDOG,
-    sigma: 2.2 - p.detail * 1.6,
+    sigma: (2.2 - p.detail * 1.6) * scale,
     epsilon: 0.005 + p.threshold * 0.115,
   };
 }
@@ -55,16 +67,21 @@ export function runStyle(
   width: number,
   height: number,
   p: StyleParams,
+  referenceSide?: number,
 ): Gray {
   const gray = toGray(rgba, width, height);
+  const scale = resolutionScale(width, height, referenceSide);
   if (p.style === "engraving") {
     return engraving(gray, {
       ...DEFAULT_ENGRAVING,
-      spacing: p.spacing,
+      spacing: p.spacing * scale,
       angle: p.angle,
       maxWidth: p.maxWidth,
     });
   }
-  const lines = xdog(gray, xdogFromParams(p));
-  return thicken(removeSmallComponents(lines, p.cleanup), Math.round(p.thickness));
+  const lines = xdog(gray, xdogFromParams(p, scale));
+  return thicken(
+    removeSmallComponents(lines, p.cleanup * scale * scale),
+    Math.round(p.thickness * scale),
+  );
 }
